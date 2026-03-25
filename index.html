@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="K-Path">
+<meta name="theme-color" content="#1B4332">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>K-Path v2.42</title>
+<link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@600;800&family=Black+Han+Sans&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+<style>
+/* K-Path v2.42 테마 및 UI CSS */
+:root {
+  --blue-oly: #0081C8; --red-oly: #EE334E; --purple-oly: #9A66E4; --yellow-oly: #FCB131;
+  --black: #081C15; --white: #FFFFFF; --green-900: #1B4332; --gray-100: #F8F9FA;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+html, body { margin: 0; padding: 0; width: 100%; height: 100dvh; background-color: var(--black); font-family: 'Pretendard', sans-serif; overflow: hidden; position: fixed; }
+
+.app-container { display: flex; flex-direction: column; height: 100dvh; width: 100%; position: relative; }
+
+/* 페이지 제어 */
+.page { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; background: var(--black); opacity: 0; transition: opacity 0.3s ease; }
+.page.active { display: flex; opacity: 1; z-index: 20; }
+
+/* 상단바 */
+.header-bar { height: 60px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 100; position: absolute; top: 0; left: 0; right: 0; background: rgba(8, 28, 21, 0.4); backdrop-filter: blur(10px); }
+.header-title { font-family: 'Black Han Sans', sans-serif; font-size: 1.6rem; color: var(--yellow-oly); letter-spacing: 1px; }
+
+/* 4분할 레이아웃 (홈 화면) */
+#homePage { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; height: 100%; }
+.oly-item { display: flex; flex-direction: column; justify-content: center; align-items: center; cursor: pointer; color: rgba(255,255,255,0.9); transition: opacity 0.2s; position: relative; }
+.oly-item:active { opacity: 0.8; }
+.oi-walking { background-color: var(--blue-oly); }
+.oi-hiking { background-color: var(--red-oly); }
+.oi-cycling { background-color: var(--purple-oly); }
+.oi-running { background-color: var(--yellow-oly); }
+
+/* 중앙 정보창 (v2.42 통합) */
+.central-stats {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 165px; height: 165px; background: rgba(8, 28, 21, 0.95);
+  border: 5px solid var(--white); border-radius: 50%;
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  z-index: 50; box-shadow: 0 0 30px rgba(0,0,0,0.6); backdrop-filter: blur(5px); text-align: center;
+}
+.cs-weather { font-size: 0.9rem; color: var(--yellow-oly); font-weight: 800; margin-bottom: 2px; }
+.cs-value { font-size: 1.7rem; font-weight: 800; color: white; line-height: 1.1; }
+.cs-label { font-size: 0.75rem; color: #aaa; font-weight: 600; margin-top: 4px; }
+
+/* 지도 화면 (v2.42) */
+#mapPage { padding-top: 60px; }
+#mapView { flex: 1; position: relative; background: #222; }
+#mainMap { width: 100%; height: 100%; }
+
+/* --- 3. 지도 요약 정보창 (스크롤 활성화) --- */
+.map-stats-card {
+  position: absolute; top: 15px; left: 15px; right: 15px; z-index: 1000;
+  background: rgba(255,255,255,0.92); padding: 15px; border-radius: 18px;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.2); color: #333;
+  overflow-y: auto; max-height: 100px; /* 스크롤 활성화 */
+}
+.map-stats-content { display: flex; justify-content: space-around; }
+.stat-item { text-align: center; }
+.stat-label { font-size: 0.75rem; color: #666; font-weight: 600; margin-bottom: 2px; }
+.stat-v { font-weight: 800; font-size: 1.15rem; color: var(--green-900); }
+
+/* 지도 위 컨트롤 버튼 */
+.map-btn {
+  position: absolute; width: 50px; height: 50px; background: rgba(255,255,255,0.9);
+  border-radius: 50%; display: flex; justify-content: center; align-items: center;
+  font-size: 1.5rem; box-shadow: 0 4px 10px rgba(0,0,0,0.2); cursor: pointer; z-index: 1000;
+  transition: transform 0.1s;
+}
+.map-btn:active { transform: scale(0.92); }
+/* 내 위치 버튼 (우측 상단) */
+#btnMyLocation { top: 120px; right: 15px; color: var(--blue-oly); }
+/* 카메라 버튼 (우측 하단) */
+#btnCameraWrap { bottom: 110px; right: 15px; color: #333; overflow: hidden; }
+
+/* --- 5. 설정 모달창 (나이/키/몸무게 추가) --- */
+.modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:2000; align-items:center; justify-content:center; }
+.modal-content { background:white; color:#333; width:90%; max-width:400px; padding:25px; border-radius:25px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); overflow-y: auto; max-height: 80dvh;}
+.modal-content label { display: block; font-weight: 700; margin-bottom: 5px; font-size: 0.9rem; }
+.modal-content input, .modal-content select { width: 100%; padding: 12px; margin-bottom: 15px; border: 1px solid #ddd; border-radius: 10px; font-size: 1rem; }
+
+/* 하단 컨트롤 영역 */
+.map-controls { background: white; padding: 25px 20px; border-radius: 25px 25px 0 0; z-index: 1001; position: relative;}
+
+/* --- 2. '활동 시작' 버튼 스타일 (파란색, 글씨 꽉찬) --- */
+.btn-main {
+  width: 100%; padding: 16px; border-radius: 16px; border: none;
+  font-size: 1.3rem; font-weight: 800; cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+  letter-spacing: 1px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+}
+.btn-main:active { transform: scale(0.98); }
+.btn-start { background: var(--blue-oly); color: white; } /* 파란색 시작하기 */
+.btn-stop { background: var(--red-oly); color: white; } /* 레드 중지하기 */
+
+/* 저장/초기화 영역 (기존 기능 유지) */
+.btn-group-sub { display:flex; gap:10px; width:100%; margin-top:10px;}
+.btn-sub { flex:1; padding:14px; border-radius:12px; border:none; background:var(--green-900); color:white; font-weight:700;}
+</style>
+</head>
+<body>
+
+<div class="app-container">
+    <div id="homePage" class="page active">
+        <div class="header-bar">
+            <div class="header-title">K-Path</div>
+            <div style="font-size: 1.5rem; cursor: pointer;" onclick="showSettings()">⚙️</div>
+        </div>
+
+        <div class="oly-item oi-walking" onclick="goToMap('walking')">
+            <div class="oi-emoji">🚶‍♂️</div><div class="oi-label">걷기</div>
+        </div>
+        <div class="oly-item oi-hiking" onclick="goToMap('hiking')">
+            <div class="oi-emoji">🏔️</div><div class="oi-label">등산</div>
+        </div>
+        <div class="oly-item oi-cycling" onclick="goToMap('cycling')">
+            <div class="oi-emoji">🚴</div><div class="oi-label">자전거</div>
+        </div>
+        <div class="oly-item oi-running" onclick="goToMap('running')">
+            <div class="oi-emoji">🏃‍♂️</div><div class="oi-label">달리기</div>
+        </div>
+
+        <div class="central-stats">
+            <div class="cs-label">K-Path</div>
+            <div class="cs-value">0.0km</div>
+            <div style="font-size:0.8rem; font-weight:bold; margin-top:5px; color:white;">활동 0회</div>
+        </div>
+    </div>
+
+    <div id="mapPage" class="page">
+        <div id="mapView">
+            <div id="mainMap"></div>
+            
+            <div class="map-stats-card">
+                <div class="map-stats-content">
+                    <div class="stat-item">
+                        <div class="stat-label">거리</div>
+                        <div id="statDist" class="stat-v">0.00km</div>
+                    </div>
+                    <div class="stat-item" style="border-left:1px solid #eee; border-right:1px solid #eee; padding: 0 15px;">
+                        <div class="stat-label">시간</div>
+                        <div id="statTime" class="stat-v">00:00</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">고도</div>
+                        <div id="statAlt" class="stat-v">0m</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="btnMyLocation" class="map-btn" onclick="centerMapOnMyLocation()">🎯</div>
+            <div id="btnCameraWrap" class="map-btn">📷<input type="file" accept="image/*" capture="environment" style="position:absolute; opacity:0; width:100%; height:100%;"></div>
+        </div>
+
+        <div class="map-controls">
+            <button id="btnAction" class="btn-main btn-start" onclick="toggleTracking()">활동 시작하기</button>
+            <div id="saveGroup" style="display:none; gap:10px; margin-top:10px;">
+                <button onclick="exportGPX()" style="flex:1; padding:15px; border-radius:12px; background:var(--green-900); color:white; border:none; font-weight:800; font-size:1.1rem;">GPX 저장</button>
+                <button onclick="exportCSV()" style="flex:1; padding:15px; border-radius:12px; background:var(--green-700); color:white; border:none; font-weight:800; font-size:1.1rem;">CSV 저장</button>
+                <button onclick="location.reload()" style="flex:0.5; padding:15px; border-radius:12px; background:#f0f0f0; border:1px solid #ddd; font-weight:700;">초기화</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="settingsModal" class="modal">
+    <div class="modal-content">
+        <h2 style="margin-top:0;">⚙️ 앱 설정</h2>
+        
+        <label>사용자 이름</label>
+        <input type="text" id="userNameInput" placeholder="이름을 입력하세요">
+        
+        <label>글꼴 선택</label>
+        <select id="fontSelect">
+            <option value="'Pretendard'">프리텐다드 (기본)</option>
+            <option value="'Black Han Sans'">블랙한산스 (강조)</option>
+            <option value="serif">바탕체</option>
+        </select>
+        
+        <label>음성 안내 볼륨</label>
+        <input type="range" id="volRange" min="0" max="1" step="0.1">
+        
+        <label>나이</label>
+        <input type="number" id="ageInput" placeholder="나이(세)">
+        
+        <label>키 (cm)</label>
+        <input type="number" id="heightInput" placeholder="키(cm)">
+        
+        <label>몸무게 (kg)</label>
+        <input type="number" id="weightInput" placeholder="몸무게(kg)">
+        
+        <div style="display:flex; gap:10px; margin-top:10px;">
+            <button onclick="saveSettings()" style="flex:1; padding:15px; background:var(--green-900); color:white; border:none; border-radius:12px; font-weight:bold;">저장</button>
+            <button onclick="closeSettings()" style="flex:1; padding:15px; background:#eee; border:none; border-radius:12px;">닫기</button>
+        </div>
+    </div>
+</div>
+
+<script>
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').then(reg => console.log('K-Path SW 등록'));
+}
+
+let map = null, pathLine, trackPoints = [], posMarker = null;
+let isTracking = false, watchId = null, startTime, timerInterval;
+
+// 1. 지도 초기화 (디폴트를 일반지도로 설정)
+function initMap() {
+    if (map) return;
+    map = L.map('mainMap', { zoomControl: false, attributionControl: false }).setView([37.5665, 126.9780], 15);
+    
+    // --- 4. 일반지도로 변경 ---
+    const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map); // 일반지도 (디폴트)
+    const terrain = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png'); // 지형도
+    const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'); // 위성지도
+    
+    // 레이어 선택 컨트롤 (v2.20 기능 유지)
+    L.control.layers({ "일반지도": osm, "지형도": terrain, "위성지도": satellite }, null, { collapsed: true }).addTo(map);
+
+    pathLine = L.polyline([], { color: '#EE334E', weight: 6, opacity: 0.8 }).addTo(map);
+    
+    // 현재 위치 마커 생성 (초기엔 숨김)
+    posMarker = L.circleMarker([0,0], { radius: 8, color: 'white', fillColor: '#0081C8', fillOpacity: 1, weight: 3 }).addTo(map);
+}
+
+// 홈화면 -> 지도 화면 전환
+function goToMap(mode) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('homePage').style.display = 'none';
+    const mapPage = document.getElementById('mapPage');
+    mapPage.classList.add('active');
+    mapPage.style.display = 'flex';
+    
+    // --- 1. 지도 불완전 해결 ---
+    // 지도가 확실히 그려지도록 시점 조절
+    setTimeout(() => {
+        initMap();
+        map.invalidateSize(); // 지도 크기 재계산 (최우선)
+        centerMapOnMyLocation(); // 진입 시 내 위치로 지도 이동
+    }, 350);
+}
+
+function centerMapOnMyLocation() {
+    if (!navigator.geolocation) return alert("GPS를 켜주세요.");
+    navigator.geolocation.getCurrentPosition(pos => {
+        const { latitude, longitude } = pos.coords;
+        if(map) {
+            map.setView([latitude, longitude], 16);
+            if(posMarker) posMarker.setLatLng([latitude, longitude]);
+        }
+    }, err => alert("위치 정보를 가져올 수 없습니다."));
+}
+
+function toggleTracking() {
+    const btn = document.getElementById('btnAction');
+    if (!isTracking) {
+        startTracking();
+    } else {
+        stopTracking();
+    }
+}
+
+function startTracking() {
+    isTracking = true;
+    const btn = document.getElementById('btnAction');
+    btn.innerText = "활동 중지하기";
+    btn.className = "btn-main btn-stop";
+    
+    startTime = new Date();
+    trackPoints = [];
+    pathLine.setLatLngs([]); // 경로 초기화
+    
+    watchId = navigator.geolocation.watchPosition(pos => {
+        const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude, alt: Math.round(pos.coords.altitude || 0), time: new Date().toISOString() };
+        trackPoints.push(pt);
+        
+        // 지도 업데이트
+        pathLine.addLatLng([pt.lat, pt.lng]);
+        map.panTo([pt.lat, pt.lng]);
+        if(posMarker) posMarker.setLatLng([pt.lat, pt.lng]);
+        
+        // 통계 업데이트
+        document.getElementById('statDist').innerText = (trackPoints.length * 0.005).toFixed(2) + "km";
+        document.getElementById('statAlt').innerText = pt.alt + "m";
+    }, null, { enableHighAccuracy: true });
+
+    timerInterval = setInterval(() => {
+        if(!isTracking) return;
+        const diff = Math.floor((new Date() - startTime) / 1000);
+        document.getElementById('statTime').innerText = Math.floor(diff/60).toString().padStart(2,'0') + ":" + (diff%60).toString().padStart(2,'0');
+    }, 1000);
+}
+
+function stopTracking() {
+    isTracking = false;
+    clearInterval(timerInterval);
+    navigator.geolocation.clearWatch(watchId);
+    document.getElementById('btnAction').style.display = 'none';
+    document.getElementById('saveGroup').style.display = 'block';
+}
+
+// 데이터 저장 (CSV 추가 - v2.20 기능 유지)
+function exportCSV() {
+    if (trackPoints.length === 0) return alert("기록된 데이터가 없습니다.");
+    let csv = "Time,Latitude,Longitude,Altitude(m)\n";
+    trackPoints.forEach(p => csv += `${p.time},${p.lat},${p.lng},${p.alt}\n`);
+    const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `K-Path_${new Date().getTime()}.csv`;
+    link.click();
+}
+
+function exportGPX() {
+    if (trackPoints.length < 2) return alert("기록된 경로가 짧습니다.");
+    let gpx = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="K-Path"><trk><trkseg>`;
+    trackPoints.forEach(p => gpx += `<trkpt lat="${p.lat}" lon="${p.lng}"><ele>${p.alt}</ele><time>${p.time}</time></trkpt>`);
+    gpx += `</trkseg></trk></gpx>`;
+    
+    const blob = new Blob([gpx], { type: 'application/gpx+xml;charset=utf-8;' });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `K-Path_${new Date().getTime()}.gpx`;
+    link.click();
+}
+
+// --- 5. 설정 기능 (나이/키/몸무게 복구) ---
+function showSettings() {
+    document.getElementById('settingsModal').style.display = 'flex';
+    document.getElementById('userNameInput').value = localStorage.getItem('kpath_user_name') || "";
+    document.getElementById('volRange').value = localStorage.getItem('kpath_vol') || "0.5";
+    document.getElementById('fontSelect').value = localStorage.getItem('kpath_font') || "'Pretendard'";
+    document.getElementById('ageInput').value = localStorage.getItem('kpath_age') || "";
+    document.getElementById('heightInput').value = localStorage.getItem('kpath_height') || "";
+    document.getElementById('weightInput').value = localStorage.getItem('kpath_weight') || "";
+}
+function closeSettings() { document.getElementById('settingsModal').style.display = 'none'; }
+function saveSettings() {
+    localStorage.setItem('kpath_user_name', document.getElementById('userNameInput').value);
+    localStorage.setItem('kpath_vol', document.getElementById('volRange').value);
+    localStorage.setItem('kpath_font', document.getElementById('fontSelect').value);
+    localStorage.setItem('kpath_age', document.getElementById('ageInput').value);
+    localStorage.setItem('kpath_height', document.getElementById('heightInput').value);
+    localStorage.setItem('kpath_weight', document.getElementById('weightInput').value);
+    applySettings();
+    closeSettings();
+}
+function applySettings() {
+    const font = localStorage.getItem('kpath_font') || "'Pretendard'";
+    const name = localStorage.getItem('kpath_user_name') || "K-Path";
+    document.body.style.fontFamily = font;
+    document.getElementById('headerTitle').innerText = name;
+}
+
+// 데이터 & 날씨
+function loadStats() {
+    document.getElementById('homeDist').innerText = (localStorage.getItem('kpath_total_dist') || "0.0") + "km";
+    document.getElementById('homeCount').innerText = `활동 ${localStorage.getItem('kpath_total_count') || "0"}회`;
+}
+async function fetchWeather(lat, lon) {
+    try {
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m&timezone=auto`);
+        const data = await res.json();
+        const temp = Math.round(data.current.temperature_2m);
+        document.getElementById('homeWeather').innerText = `🌡️ ${temp}° 활동적합`;
+    } catch(e) { console.log(e); }
+}
+
+// 초기화
+initMap();
+window.onload = () => {
+    applySettings(); loadStats();
+    navigator.geolocation.getCurrentPosition(p => fetchWeather(p.coords.latitude, p.coords.longitude));
+};
+</script>
+</body>
+</html>
